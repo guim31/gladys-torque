@@ -1,67 +1,201 @@
-# Template de démonstration
+# Torque Pro
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+[Torque Pro](https://play.google.com/store/apps/details?id=org.prowl.torque) est
+une application Android qui lit votre voiture par un adaptateur OBD2 Bluetooth
+ou Wi-Fi branché sous le tableau de bord. Elle peut envoyer ce qu'elle lit à un
+serveur web pendant que vous roulez : cette intégration fait de Gladys ce
+serveur. Chaque téléphone équipé de Torque devient une voiture dans Gladys, avec
+sa vitesse, son moteur, son carburant et sa batterie, sa distance de la maison
+et son état « en route » ; des scènes se lancent au départ ou à la fin d'un
+trajet, à l'arrivée à la maison ou quand la batterie faiblit.
 
-## Ce que vous obtenez
+**Développée sans le matériel : vos retours sont bienvenus.** Aucune voiture n'a
+servi : les tests rejouent des envois au format exact de Torque Pro, contre
+l'image Docker de l'intégration, pas encore sur une vraie instance Gladys.
+Dites-nous comment elle se comporte avec votre voiture dans
+[les issues](https://github.com/guim31/gladys-torque/issues).
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+## Ce qu'il vous faut
+
+- Gladys Assistant 5.2.0 ou plus récent.
+- Un téléphone Android avec **Torque Pro** (la version payante : Torque Lite
+  n'envoie rien) et un adaptateur OBD2 qui fonctionne avec.
+- Pour recevoir les données sur la route, loin de la maison : **Gladys Plus**
+  (les envois passent par son relais de webhooks). Sans lui, le téléphone ne
+  joint Gladys que sur le réseau de la maison (ou par votre propre VPN ou proxy
+  inverse).
+
+## Prise en main
+
+### 1. Installer l'intégration
+
+Dans Gladys, **Intégrations → Installer depuis GitHub**, adresse
+`https://github.com/guim31/gladys-torque`. L'intégration démarre deux
+conteneurs : l'intégration elle-même et un petit **récepteur** qui répond à
+Torque sur un port choisi par Gladys. L'écran de configuration affiche l'adresse
+à utiliser, dans la section « Connecter Torque Pro ».
+
+### 2. Choisir un jeton
+
+Dans la configuration, saisissez un **jeton secret** d'au moins 8 caractères
+(lettres, chiffres, `-` ou `_`). Tout envoi sans lui est refusé.
+
+### 3. Régler Torque Pro
+
+Dans Torque Pro, ouvrez **Settings → Data Logging & Upload** (« Réglages →
+Enregistrement et envoi des données » ; les noms varient un peu selon les
+versions) :
+
+1. **Select what to log** : cochez les valeurs voulues dans Gladys (vitesse,
+   régime, température du liquide de refroidissement, niveau de carburant,
+   charge moteur, tension du calculateur, latitude et longitude GPS, distance du
+   trajet, carburant consommé, moyenne du trajet en litres aux 100 km).
+2. **Upload to webserver** : cochez-le.
+3. **Webserver URL** :
+   - à la maison, sur le même réseau que Gladys : `http://<adresse de Gladys>:<port>/<jeton>`,
+     telle qu'affichée par l'écran de configuration, suivie de votre jeton ;
+   - depuis n'importe où, avec Gladys Plus : collez la clé Open API de Gladys
+     Plus dans le bloc « Webhooks Gladys Plus » en bas de l'écran de
+     configuration, puis copiez l'URL qu'il affiche. Pas besoin de jeton : cette
+     URL contient votre clé Open API, gardez-la secrète.
+4. **Web logging interval** : 5 secondes ou plus suffisent (Gladys garde une
+   valeur toutes les 15 secondes) ; avec Gladys Plus, préférez 10 secondes ou
+   plus.
+5. **User email address** : facultatif, voir « E-mails Torque acceptés »
+   ci-dessous.
+
+Torque n'envoie que pendant l'enregistrement : cochez **Automatically start
+logging** (ou lancez-le depuis le menu) pour qu'un trajet soit enregistré dès
+que l'adaptateur se connecte.
+
+### 4. Ajouter la voiture
+
+Roulez (ou démarrez simplement le moteur, Torque connecté) : la voiture apparaît
+dans l'onglet **Découverte** de l'intégration, au nom du profil de véhicule de
+Torque. Ajoutez-la à Gladys. Un téléphone est une voiture : celle dans laquelle
+il voyage.
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+- **Jeton secret** : obligatoire pour les envois reçus sur le réseau de la
+  maison.
+- **E-mails Torque acceptés** : vide, tout envoi avec le bon jeton est accepté ;
+  sinon seulement ceux dont la « User email address » de Torque est dans la
+  liste (séparés par des virgules).
+- **Maison Gladys** : la maison dont l'emplacement donne la distance (la
+  première située si vide).
+- **Rayon de la maison** : une voiture plus proche que cela de la maison est à
+  la maison (150 m par défaut).
+- **Fin du trajet après** : minutes sans aucun envoi avant qu'un trajet soit
+  terminé (3 par défaut).
+- **Batterie faible sous** : la tension du déclencheur « Batterie de la voiture
+  faible ».
+- **Partager les coordonnées avec Gladys** : désactivé par défaut, la position
+  GPS ne sort jamais de l'intégration (seule la distance de la maison).
+  Activé, le widget et l'action de scène reçoivent un lien OpenStreetMap vers la
+  position.
+- **Langue des noms et des textes** : la langue des noms de fonctionnalités
+  (figés à l'ajout de la voiture) et des textes écrits par l'intégration.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+## Les appareils
 
-## Actions
+Chaque voiture a ces fonctionnalités, remplies par ce qu'envoie Torque (une
+valeur que votre voiture ou votre adaptateur ne fournit pas reste vide) :
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+| Fonctionnalité                         | Unité    | Valeur Torque                                         |
+| -------------------------------------- | -------- | ----------------------------------------------------- |
+| Vitesse                                | km/h     | Vitesse OBD, ou vitesse GPS                           |
+| Régime moteur (tr/min)                 | tr/min   | Régime moteur                                         |
+| Température liquide de refroidissement | °C       | Température du liquide de refroidissement             |
+| Niveau de carburant                    | %        | Niveau de carburant (calculateur moteur)              |
+| Charge moteur                          | %        | Charge moteur                                         |
+| Tension de la batterie                 | V        | Tension du calculateur, ou de l'adaptateur OBD        |
+| Consommation moyenne (L/100 km)        | L/100 km | Moyenne du trajet (depuis L/100 km, km/L ou MPG)      |
+| Carburant consommé sur le trajet       | L        | Carburant consommé (trajet)                           |
+| Distance du trajet                     | km       | Distance du trajet                                    |
+| Distance de la maison                  | km       | Depuis la position GPS (maison située nécessaire)     |
+| À la maison                            | oui/non  | Dans le rayon de la maison (maison située nécessaire) |
+| En route                               | oui/non  | Torque envoie ; non après « Fin du trajet après »     |
+| Dernier envoi                          | date     | Heure du dernier envoi                                |
+| Début du trajet                        | date     | Début du trajet en cours ou du dernier                |
 
-## Scènes
+Miles, mph, °F et miles par gallon sont convertis. Les valeurs sont publiées
+toutes les 15 secondes au plus, seulement quand elles changent ; vitesse et
+régime reviennent à 0 à la fin du trajet.
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
-
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
+**Oublier les voitures non ajoutées** (action de l'écran de configuration)
+retire de l'onglet Découverte les voitures que vous n'avez pas ajoutées.
 
 ## Tableau de bord
 
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+Le widget **Voitures** liste chaque voiture ajoutée à Gladys, avec son état (en
+route, à la maison, à l'arrêt), l'heure de son dernier envoi et son niveau de
+carburant. Touchez une voiture pour sa tension de batterie, sa température de
+liquide de refroidissement, sa distance de la maison, son trajet et, si vous
+partagez les coordonnées, un lien vers la carte.
+
+## Scènes
+
+### Déclencheurs
+
+- **Une voiture démarre un trajet** : Torque recommence à envoyer après un
+  arrêt. Variables : nom de la voiture, heure de départ.
+- **Une voiture termine un trajet** : plus rien reçu pendant le délai « Fin du
+  trajet après ». Variables : durée, distance du trajet, carburant consommé,
+  consommation moyenne (-1 si inconnue).
+- **Une voiture arrive à la maison** : la voiture était loin et elle est
+  maintenant dans le rayon de la maison. Variables : nom de la voiture, heure
+  d'arrivée.
+- **Batterie de la voiture faible** : la tension reste sous le seuil de la
+  configuration sur deux envois de suite, Torque connecté. Une fois par baisse :
+  il ne repart qu'après une remontée de 0,3 V au-dessus du seuil.
+
+Chaque déclencheur peut se limiter à une voiture. Les fonctionnalités elles-mêmes
+(vitesse, niveau de carburant…) peuvent aussi lancer des scènes avec le
+déclencheur habituel « valeur d'un appareil » de Gladys.
+
+### Action
+
+**Lire l'état d'une voiture** renvoie une phrase comme « Clio est à l'arrêt, à
+12 km de la maison, carburant 40 %. » pour un message ou une réponse vocale, et
+les valeurs (en route, à la maison, distance, niveau de carburant, tension de la
+batterie, dernier envoi, lien vers la carte si partagé).
+
+### Idées de scènes
+
+- « Une voiture arrive à la maison » → allumer l'éclairage extérieur à la nuit
+  tombée, prévenir pour le garage.
+- « Une voiture termine un trajet » avec un niveau de carburant sous 15 % →
+  envoyer un rappel pour faire le plein.
+- « Batterie de la voiture faible » → un message : « Vérifiez la batterie de la
+  voiture ».
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- **L'écran de configuration affiche `{{port:torque_http}}`** : le récepteur
+  n'a pas encore démarré ; rechargez la page après quelques secondes.
+- **Aucune voiture dans l'onglet Découverte** : vérifiez l'URL dans Torque (avec
+  le jeton à la fin), que « Upload to webserver » est coché et que Torque
+  enregistre. L'URL ouverte dans un navigateur du téléphone répond « Not a
+  Torque upload (no id) » quand l'adresse et le jeton sont bons, « Unauthorized »
+  quand le jeton est faux.
+- **Rien sur la route** : en données mobiles, le téléphone ne joint pas le réseau
+  de la maison : utilisez l'URL du webhook Gladys Plus.
+- **Une valeur reste vide** : cochez-la dans « Select what to log » ; toutes les
+  voitures ne fournissent pas toutes les valeurs (le niveau de carburant
+  surtout).
+- Journaux : page de l'intégration, onglet « Journaux » (plus de détails avec
+  `LOG_LEVEL=debug`).
+
+## Limites
+
+- Une voiture par téléphone : un téléphone utilisé dans deux voitures les montre
+  comme un seul appareil (au nom du dernier profil Torque).
+- Les valeurs sont celles que lit Torque : un adaptateur ou une voiture sans un
+  PID laisse la fonctionnalité correspondante vide. Les véhicules électriques ne
+  sont pas traités à part.
+- Sur la route, les données n'arrivent à Gladys que par Gladys Plus (ou votre
+  propre VPN ou proxy inverse) ; le relais Gladys Plus répond à Torque en
+  quelques secondes au plus.
+- Torque Pro est une application tierce ; cette intégration n'est affiliée ni à
+  Torque ni à son développeur.
