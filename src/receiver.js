@@ -203,9 +203,9 @@ export class Receiver {
     const ip = req.socket.remoteAddress ?? '';
     // A refusal is limited on its own budget, never on the one of the uploads.
     const refuse = (status, body, stat) => {
-      if (stat) this.stats[stat] += 1;
+      // Counted as what they are: a 429 here is noise, not a busy Torque.
+      this.stats[stat ?? 'malformed'] += 1;
       if (!this.refusals.allow(ip)) {
-        this.stats.limited += 1;
         this.reply(res, 429, 'Too many requests');
         return;
       }

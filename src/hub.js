@@ -214,6 +214,8 @@ export class TorqueHub {
     // sample time only detects a sample older than the last one, sent late.
     if (upload.time !== null && car.lastSampleTime !== null && upload.time < car.lastSampleTime) {
       logger.debug(`Out-of-order sample from car ${upload.id} ignored`);
+      // Torque is still sending (a phone clock stepping back): the trip goes on.
+      if (car.driving) car.lastUpload = at;
       return true;
     }
     if (upload.time !== null && upload.time <= at + MAX_FUTURE_MS) {
