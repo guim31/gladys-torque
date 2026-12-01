@@ -75,6 +75,7 @@ test('a Torque upload with the right token gets OK! and reaches the main contain
 
 test('wrong token, no configuration, no id, other methods: refused', async (t) => {
   const { receiver, uploads, get, connect } = await setup(t);
+  receiver.refusals = new RateLimiter({ perKey: 100, burst: 100, total: 100 });
   assert.equal((await get(`/${TOKEN}?${UPLOADS.away}`)).status, 503, 'main not connected yet');
   await connect();
   assert.equal((await get(`/wrong-token?${UPLOADS.away}`)).status, 401);
@@ -123,4 +124,16 @@ test('uploads received while the link is down wait in a bounded buffer', async (
     ['2', '3', '4'],
   );
   assert.ok(link.connected);
+});
+
+test('wrong tokens have their own budget: they never lock Torque out', async (t) => {
+  const { get, connect } = await setup(t);
+  await connect();
+  const refused = [];
+  for (let i = 0; i < 60; i += 1) {
+    refused.push((await get(`/wrong?${UPLOADS.away}`)).status);
+  }
+  assert.equal(refused.filter((s) => s === 401).length, 5);
+  assert.equal(refused.filter((s) => s === 429).length, 55);
+  assert.equal((await get(`/${TOKEN}?${UPLOADS.away}`)).status, 200);
 });

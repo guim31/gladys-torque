@@ -219,12 +219,44 @@ test('battery low: two low readings, once, armed again 0.3 V above', async (t) =
   assert.equal(lows().length, 2);
 });
 
-test('a late sample (backlog) is not live data', async (t) => {
+test('an out-of-order sample is ignored, a phone clock behind is not', async (t) => {
   const world = await addedWorld();
   t.after(() => world.app.stop());
-  world.advance(30 * MINUTE);
+  // The phone clock is 30 minutes behind: still live data.
+  world.advance(30 * 60_000);
   await world.upload('away');
-  assert.equal(world.hub.cars.get(CAR).values.speed, undefined);
+  assert.equal(world.hub.cars.get(CAR).values.speed, 49);
+  world.advance(2000);
+  await world.upload('home', { time: String(1764500001000) });
+  assert.equal(world.hub.cars.get(CAR).values.speed, 49, 'older than the last sample');
+});
+
+test('a new session while driving: the ended trip keeps its own figures', async (t) => {
+  const world = await addedWorld();
+  t.after(() => world.app.stop());
+  await world.upload('away');
+  world.advance(60_000);
+  await world.upload('away', {
+    session: String(world.clock.now),
+    time: String(world.clock.now),
+    kff1204: '0.1',
+    kff1271: '0.01',
+  });
+  const ended = world.events().find((e) => e.key === 'trip_ended');
+  assert.equal(ended.data.distance_km, 12.7);
+  assert.equal(ended.data.fuel_used_l, 0.8);
+  assert.equal(ended.data.duration_minutes, 0);
+  assert.equal(world.hub.cars.get(CAR).values.consumption, 6.42, 'sent again by this upload');
+});
+
+test('battery low counts only the uploads that carry a voltage', async (t) => {
+  const world = await addedWorld({ config: { low_voltage: '12.2' } });
+  t.after(() => world.app.stop());
+  world.advance(2000);
+  await world.upload('away', { time: String(world.clock.now), k42: '11.9' });
+  world.advance(2000);
+  await world.upload(UPLOADS.malformed[3].replace('&k42=999', ''));
+  assert.equal(world.events().filter((e) => e.key === 'battery_low').length, 0);
 });
 
 test('the cars not added to Gladys fire no scene event', async (t) => {

@@ -252,13 +252,19 @@ code de ce dépôt. Compléter ce fichier quand un nouveau piège est découvert
   carburant consommé en `volume-sensor/decimal`, distances en `distance-sensor/decimal`, deux `text/text`. « En
   route » = `motion-sensor/binary`.
 - **Trajet** : commence au premier envoi après un silence (ou à une nouvelle `session`), finit après
-  `driving_timeout` minutes sans envoi (minuteur de 20 s). Un échantillon dont `time` est plus vieux que ce délai
-  (arriéré) est ignoré. Vitesse et régime publiés à 0 à l'arrêt.
+  `driving_timeout` minutes sans envoi (minuteur de 20 s). La vie du trajet suit l'heure de réception (l'horloge du
+  téléphone peut être fausse) ; `time` ne sert qu'à écarter un échantillon plus vieux que le précédent. Nouvelle
+  `session` en roulant : le trajet précédent finit avec ses propres chiffres, puis distance, carburant consommé et
+  consommation repartent de zéro. Vitesse et régime publiés à 0 à l'arrêt.
 - **Batterie faible** : deux envois de suite sous le seuil (un creux au démarrage ne compte pas), réarmé 0,3 V
   au-dessus ; seuil en `select` (les `number` n'acceptent que des entiers).
 - **Vie privée** : la position GPS reste en mémoire, jamais dans `/data` ni dans une fonctionnalité ; elle ne sort
   qu'en lien OpenStreetMap si `share_coordinates` (comme gladys-owntracks).
 - Les déclencheurs ne partent que pour les voitures ajoutées à Gladys.
+- Récepteur : le jeton est vérifié **avant** le budget des envois ; les refus ont leur propre petit budget, pour
+  qu'un mauvais jeton en rafale ne bloque pas Torque (429). Le port du lien (8643) n'est joignable que sur le réseau
+  privé de l'intégration ; le dernier lien remplace le précédent (un principal redémarré n'attend pas la fin de
+  l'ancien socket).
 
 ## Store
 

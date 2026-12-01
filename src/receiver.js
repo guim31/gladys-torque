@@ -15,8 +15,15 @@
 // upload gets a 503 (nothing to check the token against).
 //
 // Limits: GET only, URL ≤ 32 KB (a label request of Torque lists four fields
-// per PID), 600 query fields, 64 connections, 5 requests/s per IP (burst 20),
-// 50/s in all, 500 uploads buffered while the main container is away.
+// per PID), 600 query fields, 64 connections (8 per IP, idle keep-alive 5 s).
+// The token is checked first: refused requests have their own small budget
+// (1/s per IP, burst 5, 10/s in all), so they cannot exhaust the budget of the
+// real uploads (5/s per IP, burst 20, 50/s in all). 500 uploads are buffered
+// while the main container is away.
+//
+// The private link port is reachable only on the private network of the
+// integration (its own containers); one link at a time, the newest wins (a
+// restarted main container must not wait for the old socket to time out).
 // -----------------------------------------------------------------------------
 
 import http from 'node:http';
@@ -32,6 +39,7 @@ export const LINK_PORT = 8643;
 const MAX_URL = 32 * 1024;
 const MAX_FIELDS = 600;
 const MAX_CONNECTIONS = 64;
+const MAX_CONNECTIONS_PER_IP = 8;
 const LINK_HIGH_WATER = 1024 * 1024;
 const STATS_MS = 10_000;
 const MAX_LINE = 64 * 1024;
@@ -86,7 +94,8 @@ export class RateLimiter {
     let bucket = this.buckets.get(key);
     if (!bucket) {
       if (this.buckets.size >= 1000) {
-        this.buckets.clear();
+        // Evict the oldest sender, not everyone's limits.
+        this.buckets.delete(this.buckets.keys().next().value);
       }
       bucket = { tokens: this.burst, at: this.now() };
       this.buckets.set(key, bucket);
@@ -110,6 +119,8 @@ export class Receiver {
     this.bufferSize = bufferSize;
     this.now = now;
     this.limiter = limiter ?? new RateLimiter({ now });
+    this.refusals = new RateLimiter({ perKey: 1, burst: 5, total: 10, now });
+    this.connectionsByIp = new Map();
     this.token = null;
     this.buffer = [];
     this.link = null;
@@ -127,7 +138,21 @@ export class Receiver {
       (req, res) => this.handle(req, res),
     );
     this.http.maxConnections = MAX_CONNECTIONS;
-    this.http.keepAliveTimeout = 30_000;
+    this.http.keepAliveTimeout = 5_000;
+    this.http.on('connection', (socket) => {
+      const ip = socket.remoteAddress ?? '';
+      const count = (this.connectionsByIp.get(ip) ?? 0) + 1;
+      if (count > MAX_CONNECTIONS_PER_IP) {
+        socket.destroy();
+        return;
+      }
+      this.connectionsByIp.set(ip, count);
+      socket.once('close', () => {
+        const left = (this.connectionsByIp.get(ip) ?? 1) - 1;
+        if (left > 0) this.connectionsByIp.set(ip, left);
+        else this.connectionsByIp.delete(ip);
+      });
+    });
     this.http.on('clientError', (err, socket) => {
       if (socket.writable) {
         socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
@@ -176,35 +201,42 @@ export class Receiver {
 
   handle(req, res) {
     const ip = req.socket.remoteAddress ?? '';
-    if (!this.limiter.allow(ip)) {
-      this.stats.limited += 1;
-      this.reply(res, 429, 'Too many requests');
-      return;
-    }
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      this.reply(res, 405, 'Method not allowed');
+    // A refusal is limited on its own budget, never on the one of the uploads.
+    const refuse = (status, body, stat) => {
+      if (stat) this.stats[stat] += 1;
+      if (!this.refusals.allow(ip)) {
+        this.stats.limited += 1;
+        this.reply(res, 429, 'Too many requests');
+        return;
+      }
+      this.reply(res, status, body);
+    };
+    if (req.method !== 'GET') {
+      refuse(405, 'Method not allowed');
       return;
     }
     if ((req.url ?? '').length > MAX_URL) {
-      this.stats.malformed += 1;
-      this.reply(res, 414, 'URI too long');
+      refuse(414, 'URI too long', 'malformed');
       return;
     }
     let url;
     try {
       url = new URL(req.url ?? '/', 'http://receiver');
     } catch {
-      this.stats.malformed += 1;
-      this.reply(res, 400, 'Bad request');
+      refuse(400, 'Bad request', 'malformed');
       return;
     }
     if (this.token === null) {
-      this.reply(res, 503, 'Not ready');
+      refuse(503, 'Not ready');
       return;
     }
     if (!sameToken(tokenOf(url), this.token)) {
-      this.stats.unauthorized += 1;
-      this.reply(res, 401, 'Unauthorized');
+      refuse(401, 'Unauthorized', 'unauthorized');
+      return;
+    }
+    if (!this.limiter.allow(ip)) {
+      this.stats.limited += 1;
+      this.reply(res, 429, 'Too many requests');
       return;
     }
     const query = {};

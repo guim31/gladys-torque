@@ -89,7 +89,9 @@ export function readingsOf(upload, units = new Map()) {
         value = unitConversion(value);
       }
       const [min, max] = RANGES[key];
-      if (value !== null && Number.isFinite(value) && value >= min && value <= max) {
+      // A trip average of 0 is the very start of a trip: no figure yet.
+      const empty = key === 'consumption' && value === 0;
+      if (value !== null && !empty && Number.isFinite(value) && value >= min && value <= max) {
         readings[key] = value;
         break;
       }

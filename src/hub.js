@@ -38,13 +38,15 @@ export const WIDGET_KEY = 'cars';
 export const WEBHOOK_KEY = 'upload';
 export const TRIGGERS = ['trip_started', 'trip_ended', 'arrived_home', 'battery_low'];
 export const MAX_CARS = 20;
+// Figures of the trip computer of Torque, reset when a trip starts.
+const TRIP_VALUES = ['consumption', 'fuel_used', 'trip_distance'];
 
 const HEARTBEAT_MS = 12 * 60 * 60 * 1000;
 // Below the threshold on two uploads in a row (a single dip at cranking does
 // not count), armed again 0.3 V above it.
 const LOW_VOLTAGE_SAMPLES = 2;
 const LOW_VOLTAGE_HYSTERESIS = 0.3;
-// A sample older than this is a backlog Torque sends late: not live data.
+// A sample time further in the future than this is a wrong phone clock.
 const MAX_FUTURE_MS = 5 * 60 * 1000;
 
 export const DEFAULT_TIMINGS = {
@@ -172,6 +174,9 @@ export class TorqueHub {
   /** The Gladys Plus webhook (sync): Torque waits for `OK!`. */
   async handleWebhook({ query } = {}) {
     const accepted = await this.handleUpload(query ?? {}, this.now());
+    if (accepted === undefined) {
+      return { status: 503, contentType: 'text/plain', body: 'Stopping' };
+    }
     return accepted
       ? { status: 200, contentType: 'text/plain', body: 'OK!' }
       : { status: 400, contentType: 'text/plain', body: 'Not a Torque upload' };
@@ -188,15 +193,6 @@ export class TorqueHub {
       this.problems.fail(`email:${upload.id}`, `Upload from a Torque e-mail not allowed: ignored`);
       return false;
     }
-    if (upload.time !== null && upload.time > at + MAX_FUTURE_MS) {
-      upload.time = null;
-    }
-    // A sample older than the driving timeout: a late backlog, not live.
-    if (upload.time !== null && at - upload.time > this.config.drivingTimeoutMs) {
-      logger.debug(`Late sample from car ${upload.id} ignored`);
-      return true;
-    }
-
     let car = this.cars.get(upload.id);
     let isNew = false;
     if (!car) {
@@ -214,8 +210,30 @@ export class TorqueHub {
       car.name = upload.profile;
       car.renamed = true;
     }
+    // Liveness follows the reception time (a phone clock can be off); the
+    // sample time only detects a sample older than the last one, sent late.
+    if (upload.time !== null && car.lastSampleTime !== null && upload.time < car.lastSampleTime) {
+      logger.debug(`Out-of-order sample from car ${upload.id} ignored`);
+      return true;
+    }
+    if (upload.time !== null && upload.time <= at + MAX_FUTURE_MS) {
+      car.lastSampleTime = upload.time;
+    }
     if (upload.email) car.email = upload.email;
     for (const [pid, unit] of upload.units) car.units[pid] = unit;
+
+    const wasDriving = car.driving;
+    const newSession = upload.session !== null && upload.session !== car.session;
+    const newTrip = !wasDriving || newSession;
+    if (wasDriving && newSession) {
+      // The previous trip ends with its own figures, before this upload.
+      await this.#endTrip(car);
+    }
+    if (newTrip) {
+      // The trip computer of Torque restarts: no figure of the last trip.
+      for (const key of TRIP_VALUES) delete car.values[key];
+      car.lowCount = 0;
+    }
 
     const readings = readingsOf(upload, new Map(Object.entries(car.units)));
     const { latitude, longitude, ...values } = readings;
@@ -223,21 +241,13 @@ export class TorqueHub {
     if (latitude !== undefined) {
       car.position = { latitude, longitude };
     }
-
-    const wasDriving = car.driving;
-    const previousSession = car.session;
     car.lastUpload = at;
     car.driving = true;
     if (upload.session !== null) car.session = upload.session;
-    if (!wasDriving || (upload.session !== null && upload.session !== previousSession)) {
-      if (wasDriving) {
-        await this.#endTrip(car);
-      }
+    if (newTrip) {
       // The Torque session is the start of the trip, unless the same session
       // goes on after a silence longer than the timeout: a new trip from now.
-      const newSession = upload.session !== null && upload.session !== previousSession;
       car.tripStart = newSession ? upload.session : at;
-      car.lowCount = 0;
       await this.#fire('trip_started', car, { time: formatTime(car.tripStart, this.#lang, at) });
     }
 
@@ -246,7 +256,9 @@ export class TorqueHub {
     if (wasHome === false && car.atHome === true) {
       await this.#fire('arrived_home', car, { time: formatTime(at, this.#lang, at) });
     }
-    await this.#checkVoltage(car);
+    if (values.voltage !== undefined) {
+      await this.#checkVoltage(car);
+    }
 
     car.dirty = true;
     this.saveNeeded = true;
@@ -584,6 +596,7 @@ export class TorqueHub {
       atHome: null,
       lowCount: 0,
       lowFired: false,
+      lastSampleTime: null,
       dirty: false,
     };
   }
