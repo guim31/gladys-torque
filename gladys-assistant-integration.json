@@ -1,177 +1,703 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Torque Pro",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Your car's OBD2 data from the Torque Pro app in Gladys: trips, fuel, battery, arrival home.",
+    "fr": "Les données OBD2 de votre voiture via l'appli Torque Pro : trajets, carburant, batterie, arrivée.",
+    "de": "Die OBD2-Daten deines Autos aus der App Torque Pro in Gladys: Fahrten, Tank, Batterie, Ankunft.",
+    "es": "Los datos OBD2 de su coche desde la app Torque Pro en Gladys: trayectos, combustible, batería."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
-  "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "docker_image": "ghcr.io/guim31/gladys-torque:1.0.0",
+  "gladys_version": ">=5.2.0",
+  "cover_image": "https://raw.githubusercontent.com/guim31/gladys-torque/main/cover.png",
+  "categories": ["vehicles"],
+  "transports": ["local"],
+  "location": true,
+  "containers": [
+    {
+      "name": "receiver",
+      "docker_image": "ghcr.io/guim31/gladys-torque:1.0.0",
+      "start": "auto",
+      "command": ["node", "src/receiver-main.js"],
+      "memory_mb": 96,
+      "cpu": 0.25,
+      "ports": [
+        {
+          "container_port": 8642,
+          "protocol": "tcp",
+          "name": "torque_http",
+          "browsable": false,
+          "label": {
+            "en": "Torque uploads (HTTP)",
+            "fr": "Envois de Torque (HTTP)",
+            "de": "Torque-Übertragungen (HTTP)",
+            "es": "Envíos de Torque (HTTP)"
+          }
+        }
+      ]
+    }
+  ],
+  "webhooks": [
+    {
+      "key": "upload",
+      "label": {
+        "en": "Torque Pro uploads from anywhere",
+        "fr": "Envois de Torque Pro depuis n'importe où",
+        "de": "Torque-Pro-Übertragungen von überall",
+        "es": "Envíos de Torque Pro desde cualquier lugar"
+      },
+      "mode": "sync"
+    }
+  ],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
-      "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+      "label": {
+        "en": "Connect Torque Pro",
+        "fr": "Connecter Torque Pro",
+        "de": "Torque Pro verbinden",
+        "es": "Conectar Torque Pro"
       },
-      "links": [
+      "description": {
+        "en": "In Torque Pro: Settings → Data Logging & Upload → Webserver URL. At home (same network as Gladys), enter http://{{gladys_host}}:{{port:torque_http}}/ followed by the token below. From anywhere, use the Gladys Plus webhook URL shown at the bottom of this screen instead (no token needed). Then tick \"Upload to webserver\".",
+        "fr": "Dans Torque Pro : Réglages → Enregistrement et envoi des données → URL du serveur web. À la maison (même réseau que Gladys), saisissez http://{{gladys_host}}:{{port:torque_http}}/ suivi du jeton ci-dessous. Depuis n'importe où, utilisez plutôt l'URL du webhook Gladys Plus affichée en bas de cet écran (sans jeton). Cochez ensuite « Envoyer au serveur web ».",
+        "de": "In Torque Pro: Einstellungen → Datenaufzeichnung & Upload → Webserver-URL. Zu Hause (im selben Netz wie Gladys) gib http://{{gladys_host}}:{{port:torque_http}}/ gefolgt vom Token unten ein. Von überall aus nimm stattdessen die URL des Gladys-Plus-Webhooks unten auf diesem Bildschirm (ohne Token). Aktiviere dann „Upload to webserver“.",
+        "es": "En Torque Pro: Ajustes → Registro y envío de datos → URL del servidor web. En casa (misma red que Gladys), introduzca http://{{gladys_host}}:{{port:torque_http}}/ seguido del token de abajo. Desde cualquier lugar, utilice en su lugar la URL del webhook de Gladys Plus que aparece al final de esta pantalla (sin token). Active después «Upload to webserver»."
+      }
+    },
+    {
+      "key": "token",
+      "type": "secret",
+      "label": {
+        "en": "Secret token (at least 8 characters)",
+        "fr": "Jeton secret (8 caractères au moins)",
+        "de": "Geheimes Token (mindestens 8 Zeichen)",
+        "es": "Token secreto (al menos 8 caracteres)"
+      },
+      "required": true
+    },
+    {
+      "key": "allowed_emails",
+      "type": "string",
+      "label": {
+        "en": "Accepted Torque e-mails (optional)",
+        "fr": "E-mails Torque acceptés (facultatif)",
+        "de": "Akzeptierte Torque-E-Mails (optional)",
+        "es": "E-mails de Torque aceptados (opcional)"
+      },
+      "placeholder": {
+        "en": "Empty: any; else comma separated",
+        "fr": "Vide : tous ; sinon séparés par des virgules",
+        "de": "Leer: alle; sonst durch Kommas getrennt",
+        "es": "Vacío: todos; si no, separados por comas"
+      },
+      "required": false
+    },
+    {
+      "key": "home_section",
+      "type": "section",
+      "label": {
+        "en": "Home and trips",
+        "fr": "Maison et trajets",
+        "de": "Zuhause und Fahrten",
+        "es": "Casa y trayectos"
+      },
+      "description": {
+        "en": "A car is at home when its GPS position (sent by Torque) is within the radius below around your Gladys house. A trip ends when nothing has arrived for the delay below. The battery low trigger fires when the voltage stays below the threshold while Torque is connected.",
+        "fr": "Une voiture est à la maison quand sa position GPS (envoyée par Torque) est dans le rayon ci-dessous autour de votre maison Gladys. Un trajet se termine quand plus rien n'arrive pendant le délai ci-dessous. Le déclencheur de batterie faible part quand la tension reste sous le seuil pendant que Torque est connecté.",
+        "de": "Ein Auto ist zu Hause, wenn seine GPS-Position (von Torque gesendet) im Radius unten um dein Gladys-Haus liegt. Eine Fahrt endet, wenn während der Frist unten nichts mehr ankommt. Der Auslöser für schwache Batterie startet, wenn die Spannung unter der Schwelle bleibt, während Torque verbunden ist.",
+        "es": "Un coche está en casa cuando su posición GPS (enviada por Torque) está dentro del radio indicado abajo alrededor de su casa Gladys. Un trayecto termina cuando no llega nada durante el plazo de abajo. El disparador de batería baja se activa cuando la tensión se mantiene por debajo del umbral mientras Torque está conectado."
+      }
+    },
+    {
+      "key": "house",
+      "type": "string",
+      "label": {
+        "en": "Gladys house (optional)",
+        "fr": "Maison Gladys (facultatif)",
+        "de": "Gladys-Haus (optional)",
+        "es": "Casa Gladys (opcional)"
+      },
+      "placeholder": {
+        "en": "Name of the house, empty: the first located one",
+        "fr": "Nom de la maison, vide : la première située",
+        "de": "Name des Hauses, leer: das erste mit Standort",
+        "es": "Nombre de la casa, vacío: la primera ubicada"
+      },
+      "required": false
+    },
+    {
+      "key": "home_radius",
+      "type": "number",
+      "label": {
+        "en": "Home radius (meters)",
+        "fr": "Rayon de la maison (mètres)",
+        "de": "Radius um das Zuhause (Meter)",
+        "es": "Radio de la casa (metros)"
+      },
+      "required": false,
+      "default": 150,
+      "min": 20,
+      "max": 5000
+    },
+    {
+      "key": "driving_timeout",
+      "type": "number",
+      "label": {
+        "en": "End of trip after (minutes without upload)",
+        "fr": "Fin du trajet après (minutes sans envoi)",
+        "de": "Fahrtende nach (Minuten ohne Übertragung)",
+        "es": "Fin del trayecto tras (minutos sin envío)"
+      },
+      "required": false,
+      "default": 3,
+      "min": 1,
+      "max": 60
+    },
+    {
+      "key": "low_voltage",
+      "type": "select",
+      "label": {
+        "en": "Battery low below",
+        "fr": "Batterie faible sous",
+        "de": "Batterie schwach unter",
+        "es": "Batería baja por debajo de"
+      },
+      "required": false,
+      "default": "12.0",
+      "options": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "value": "11.5",
+          "label": {
+            "en": "11.5 V",
+            "fr": "11,5 V",
+            "de": "11,5 V",
+            "es": "11,5 V"
+          }
+        },
+        {
+          "value": "11.8",
+          "label": {
+            "en": "11.8 V",
+            "fr": "11,8 V",
+            "de": "11,8 V",
+            "es": "11,8 V"
+          }
+        },
+        {
+          "value": "12.0",
+          "label": {
+            "en": "12.0 V",
+            "fr": "12,0 V",
+            "de": "12,0 V",
+            "es": "12,0 V"
+          }
+        },
+        {
+          "value": "12.2",
+          "label": {
+            "en": "12.2 V",
+            "fr": "12,2 V",
+            "de": "12,2 V",
+            "es": "12,2 V"
+          }
+        },
+        {
+          "value": "12.4",
+          "label": {
+            "en": "12.4 V",
+            "fr": "12,4 V",
+            "de": "12,4 V",
+            "es": "12,4 V"
+          }
+        },
+        {
+          "value": "13.0",
+          "label": {
+            "en": "13.0 V",
+            "fr": "13,0 V",
+            "de": "13,0 V",
+            "es": "13,0 V"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "share_coordinates",
+      "type": "boolean",
+      "label": {
+        "en": "Share coordinates with Gladys (map links)",
+        "fr": "Partager les coordonnées avec Gladys (liens de carte)",
+        "de": "Koordinaten mit Gladys teilen (Kartenlinks)",
+        "es": "Compartir coordenadas con Gladys (enlaces de mapa)"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "Off: only the distance from home leaves the integration. On: the widget and the scene action get an OpenStreetMap link to the position.",
+        "fr": "Désactivé : seule la distance de la maison sort de l'intégration. Activé : le widget et l'action de scène reçoivent un lien OpenStreetMap vers la position.",
+        "de": "Aus: Nur die Entfernung von zu Hause verlässt die Integration. An: Widget und Szenenaktion erhalten einen OpenStreetMap-Link zur Position.",
+        "es": "Desactivado: solo la distancia de casa sale de la integración. Activado: el widget y la acción de escena reciben un enlace de OpenStreetMap a la posición."
+      },
+      "required": false,
+      "default": false
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
+      "key": "language",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
-    },
-    {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+      "label": {
+        "en": "Language of the names and texts",
+        "fr": "Langue des noms et des textes",
+        "de": "Sprache der Namen und Texte",
+        "es": "Idioma de los nombres y textos"
       },
       "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": "fr",
+      "options": [
+        {
+          "value": "en",
+          "label": {
+            "en": "English",
+            "fr": "Anglais",
+            "de": "Englisch",
+            "es": "Inglés"
+          }
+        },
+        {
+          "value": "fr",
+          "label": {
+            "en": "French",
+            "fr": "Français",
+            "de": "Französisch",
+            "es": "Francés"
+          }
+        },
+        {
+          "value": "de",
+          "label": {
+            "en": "German",
+            "fr": "Allemand",
+            "de": "Deutsch",
+            "es": "Alemán"
+          }
+        },
+        {
+          "value": "es",
+          "label": {
+            "en": "Spanish",
+            "fr": "Espagnol",
+            "de": "Spanisch",
+            "es": "Español"
+          }
+        }
+      ]
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "forget_cars",
+      "label": {
+        "en": "Forget the cars not added",
+        "fr": "Oublier les voitures non ajoutées",
+        "de": "Nicht hinzugefügte Autos vergessen",
+        "es": "Olvidar los coches no añadidos"
+      },
+      "timeout_seconds": 10
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "trip_started",
+      "label": {
+        "en": "Car starts a trip",
+        "fr": "Une voiture démarre un trajet",
+        "de": "Auto beginnt eine Fahrt",
+        "es": "Un coche inicia un trayecto"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Torque starts sending again after a stop: the engine is running.",
+        "fr": "Torque recommence à envoyer après un arrêt : le moteur tourne.",
+        "de": "Torque sendet nach einem Halt wieder: Der Motor läuft.",
+        "es": "Torque vuelve a enviar tras una parada: el motor está en marcha."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Car",
+            "fr": "Voiture",
+            "de": "Auto",
+            "es": "Coche"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "car",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Car name",
+            "fr": "Nom de la voiture",
+            "de": "Name des Autos",
+            "es": "Nombre del coche"
+          }
+        },
+        {
+          "key": "time",
+          "type": "string",
+          "label": {
+            "en": "Start time",
+            "fr": "Heure de départ",
+            "de": "Startzeit",
+            "es": "Hora de salida"
+          }
+        }
+      ]
+    },
+    {
+      "key": "trip_ended",
+      "label": {
+        "en": "Car ends a trip",
+        "fr": "Une voiture termine un trajet",
+        "de": "Auto beendet eine Fahrt",
+        "es": "Un coche termina un trayecto"
+      },
+      "description": {
+        "en": "Nothing received from Torque for the chosen delay: the trip is over.",
+        "fr": "Plus rien reçu de Torque pendant le délai choisi : le trajet est fini.",
+        "de": "Während der gewählten Frist nichts mehr von Torque: Die Fahrt ist vorbei.",
+        "es": "Nada recibido de Torque durante el plazo elegido: el trayecto ha terminado."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Car",
+            "fr": "Voiture",
+            "de": "Auto",
+            "es": "Coche"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "car",
+          "type": "string",
+          "label": {
+            "en": "Car name",
+            "fr": "Nom de la voiture",
+            "de": "Name des Autos",
+            "es": "Nombre del coche"
+          }
+        },
+        {
+          "key": "duration_minutes",
+          "type": "number",
+          "label": {
+            "en": "Duration (minutes)",
+            "fr": "Durée (minutes)",
+            "de": "Dauer (Minuten)",
+            "es": "Duración (minutos)"
+          }
+        },
+        {
+          "key": "distance_km",
+          "type": "number",
+          "label": {
+            "en": "Trip distance (km, -1 unknown)",
+            "fr": "Distance du trajet (km, -1 inconnue)",
+            "de": "Fahrstrecke (km, -1 unbekannt)",
+            "es": "Distancia del trayecto (km, -1 desconocida)"
+          }
+        },
+        {
+          "key": "fuel_used_l",
+          "type": "number",
+          "label": {
+            "en": "Fuel used (L, -1 unknown)",
+            "fr": "Carburant consommé (L, -1 inconnu)",
+            "de": "Kraftstoffverbrauch (L, -1 unbekannt)",
+            "es": "Combustible consumido (L, -1 desconocido)"
+          }
+        },
+        {
+          "key": "consumption",
+          "type": "number",
+          "label": {
+            "en": "Average consumption (L/100 km, -1 unknown)",
+            "fr": "Consommation moyenne (L/100 km, -1 inconnue)",
+            "de": "Durchschnittsverbrauch (L/100 km, -1 unbekannt)",
+            "es": "Consumo medio (L/100 km, -1 desconocido)"
+          }
+        }
+      ]
+    },
+    {
+      "key": "arrived_home",
+      "label": {
+        "en": "Car arrives home",
+        "fr": "Une voiture arrive à la maison",
+        "de": "Auto kommt nach Hause",
+        "es": "Un coche llega a casa"
+      },
+      "description": {
+        "en": "The car was away and its GPS position is now within the home radius.",
+        "fr": "La voiture était loin et sa position GPS est maintenant dans le rayon de la maison.",
+        "de": "Das Auto war unterwegs und seine GPS-Position liegt jetzt im Radius des Zuhauses.",
+        "es": "El coche estaba fuera y su posición GPS está ahora dentro del radio de la casa."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Car",
+            "fr": "Voiture",
+            "de": "Auto",
+            "es": "Coche"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "car",
+          "type": "string",
+          "label": {
+            "en": "Car name",
+            "fr": "Nom de la voiture",
+            "de": "Name des Autos",
+            "es": "Nombre del coche"
+          }
+        },
+        {
+          "key": "time",
+          "type": "string",
+          "label": {
+            "en": "Arrival time",
+            "fr": "Heure d'arrivée",
+            "de": "Ankunftszeit",
+            "es": "Hora de llegada"
+          }
+        }
+      ]
+    },
+    {
+      "key": "battery_low",
+      "label": {
+        "en": "Car battery low",
+        "fr": "Batterie de la voiture faible",
+        "de": "Autobatterie schwach",
+        "es": "Batería del coche baja"
+      },
+      "description": {
+        "en": "The voltage stays below the threshold of the configuration (once per drop).",
+        "fr": "La tension reste sous le seuil de la configuration (une fois par baisse).",
+        "de": "Die Spannung bleibt unter der Schwelle der Konfiguration (einmal pro Abfall).",
+        "es": "La tensión se mantiene por debajo del umbral de la configuración (una vez por caída)."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Car",
+            "fr": "Voiture",
+            "de": "Auto",
+            "es": "Coche"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "car",
+          "type": "string",
+          "label": {
+            "en": "Car name",
+            "fr": "Nom de la voiture",
+            "de": "Name des Autos",
+            "es": "Nombre del coche"
+          }
+        },
+        {
+          "key": "voltage",
+          "type": "number",
+          "label": {
+            "en": "Voltage (V)",
+            "fr": "Tension (V)",
+            "de": "Spannung (V)",
+            "es": "Tensión (V)"
+          }
+        },
+        {
+          "key": "threshold",
+          "type": "number",
+          "label": {
+            "en": "Threshold (V)",
+            "fr": "Seuil (V)",
+            "de": "Schwelle (V)",
+            "es": "Umbral (V)"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "get_car",
+      "label": {
+        "en": "Get the status of a car",
+        "fr": "Lire l'état d'une voiture",
+        "de": "Status eines Autos abfragen",
+        "es": "Leer el estado de un coche"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "A sentence such as \"Clio is parked, 12 km from home\", and the values.",
+        "fr": "Une phrase comme « Clio est à l'arrêt, à 12 km de la maison », et les valeurs.",
+        "de": "Ein Satz wie „Clio ist geparkt, 12 km von zu Hause“ sowie die Werte.",
+        "es": "Una frase como «Clio está aparcado, a 12 km de casa», y los valores."
+      },
+      "timeout_seconds": 10,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Car",
+            "fr": "Voiture",
+            "de": "Auto",
+            "es": "Coche"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "sentence",
+          "type": "string",
+          "label": {
+            "en": "Sentence",
+            "fr": "Phrase",
+            "de": "Satz",
+            "es": "Frase"
+          }
+        },
+        {
+          "key": "car",
+          "type": "string",
+          "label": {
+            "en": "Car name",
+            "fr": "Nom de la voiture",
+            "de": "Name des Autos",
+            "es": "Nombre del coche"
+          }
+        },
+        {
+          "key": "status",
+          "type": "string",
+          "label": {
+            "en": "Status",
+            "fr": "État",
+            "de": "Status",
+            "es": "Estado"
+          }
+        },
+        {
+          "key": "driving",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Driving",
+            "fr": "En route",
+            "de": "Unterwegs",
+            "es": "En marcha"
+          }
+        },
+        {
+          "key": "at_home",
+          "type": "boolean",
+          "label": {
+            "en": "At home",
+            "fr": "À la maison",
+            "de": "Zu Hause",
+            "es": "En casa"
+          }
+        },
+        {
+          "key": "distance_km",
+          "type": "number",
+          "label": {
+            "en": "Distance from home (km, -1 unknown)",
+            "fr": "Distance de la maison (km, -1 inconnue)",
+            "de": "Entfernung von zu Hause (km, -1 unbekannt)",
+            "es": "Distancia de casa (km, -1 desconocida)"
+          }
+        },
+        {
+          "key": "fuel_percent",
+          "type": "number",
+          "label": {
+            "en": "Fuel level (%, -1 unknown)",
+            "fr": "Niveau de carburant (%, -1 inconnu)",
+            "de": "Tankfüllstand (%, -1 unbekannt)",
+            "es": "Nivel de combustible (%, -1 desconocido)"
+          }
+        },
+        {
+          "key": "battery_voltage",
+          "type": "number",
+          "label": {
+            "en": "Battery voltage (V, -1 unknown)",
+            "fr": "Tension de la batterie (V, -1 inconnue)",
+            "de": "Batteriespannung (V, -1 unbekannt)",
+            "es": "Tensión de la batería (V, -1 desconocida)"
+          }
+        },
+        {
+          "key": "last_upload",
+          "type": "string",
+          "label": {
+            "en": "Time of the last upload",
+            "fr": "Heure du dernier envoi",
+            "de": "Zeit der letzten Übertragung",
+            "es": "Hora del último envío"
+          }
+        },
+        {
+          "key": "map_url",
+          "type": "string",
+          "label": {
+            "en": "Map link (if shared)",
+            "fr": "Lien vers la carte (si partagé)",
+            "de": "Kartenlink (falls geteilt)",
+            "es": "Enlace al mapa (si se comparte)"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "cars",
+      "label": {
+        "en": "Cars",
+        "fr": "Voitures",
+        "de": "Autos",
+        "es": "Coches"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Every car with its status, fuel level and last upload time.",
+        "fr": "Chaque voiture avec son état, son niveau de carburant et l'heure du dernier envoi.",
+        "de": "Jedes Auto mit Status, Tankfüllstand und Zeit der letzten Übertragung.",
+        "es": "Cada coche con su estado, su nivel de combustible y la hora del último envío."
+      },
+      "icon": "truck"
     }
   ]
 }

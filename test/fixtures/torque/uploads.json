@@ -1,0 +1,14 @@
+{
+  "source": "Query strings in the exact format of Torque Pro's \"Upload to web server\" (protocol v8), as documented by the open-source receivers econpy/torque (MIT) and Home Assistant `torque` (Apache 2.0). Rebuilt for these tests: invented device id, e-mail and positions (Toulouse area, public places).",
+  "profile": "eml=driver%40example.com&v=8&session=1764500000000&id=3f9a1c0b7e2d4a5f8c6b1e0d9a7f3c21&time=1764500000500&profileName=Clio&profileFuelType=0&profileWeight=1200.0&profileVe=85.0&profileFuelCost=1.85",
+  "labels": "eml=driver%40example.com&v=8&session=1764500000000&id=3f9a1c0b7e2d4a5f8c6b1e0d9a7f3c21&time=1764500001000&userUnitd=km%2Fh&userShortNamed=Speed&userFullNamed=Speed%20%28OBD%29&defaultUnitd=km%2Fh&userUnitc=rpm&userShortNamec=Revs&userFullNamec=Engine%20RPM&defaultUnitc=rpm&userUnit5=%5CxC2%5CxB0C&userShortName5=Coolant&userFullName5=Engine%20Coolant%20Temperature&defaultUnit5=%5CxC2%5CxB0C&userUnit2f=%25&userShortName2f=Fuel&userFullName2f=Fuel%20Level%20%28From%20Engine%20ECU%29&defaultUnit2f=%25&userUnit42=V&userShortName42=ECU%20V&userFullName42=Voltage%20%28Control%20Module%29&defaultUnit42=V&userUnitff1005=%C2%B0&userShortNameff1005=Lon&userFullNameff1005=GPS%20Longitude&defaultUnitff1005=%C2%B0&userUnitff1006=%C2%B0&userShortNameff1006=Lat&userFullNameff1006=GPS%20Latitude&defaultUnitff1006=%C2%B0&userUnitff1208=l%2F100km&userShortNameff1208=Avg%20L%2F100&userFullNameff1208=Trip%20average%20Litres%2F100%20KM&defaultUnitff1208=l%2F100km",
+  "away": "eml=driver%40example.com&v=8&session=1764500000000&id=3f9a1c0b7e2d4a5f8c6b1e0d9a7f3c21&time=1764500002000&kff1005=1.4442&kff1006=43.6045&kff1001=48.6&kff1010=146.0&kff1239=4.0&kd=49&kc=1874.5&k5=86&k2f=41.17647&k4=32.54902&k42=14.12&kff1238=14.0&kff1208=6.42&kff1271=0.82&kff1204=12.73&k10=8.21&k11=19.21",
+  "home": "eml=driver%40example.com&v=8&session=1764500000000&id=3f9a1c0b7e2d4a5f8c6b1e0d9a7f3c21&time=1764500003000&kff1005=1.30245&kff1006=43.56205&kff1001=0.0&kd=0&kc=812.0&k5=90&k2f=40.78431&k4=21.17647&k42=14.31&kff1208=6.51&kff1271=1.43&kff1204=21.52",
+  "imperial": "eml=other%40example.com&v=8&session=1764600000000&id=a1b2c3d4e5f60718293a4b5c6d7e8f90&time=1764600001000&defaultUnitd=mph&defaultUnit5=%C2%B0F&kd=30&k5=194&kff1205=40&k2f=75&k42=12.6&kff1005=0&kff1006=0",
+  "malformed": [
+    "",
+    "eml=driver%40example.com&v=8&session=1764500000000&time=1764500004000&kd=10",
+    "id=..%2F..%2Fetc&kd=10",
+    "id=3f9a1c0b7e2d4a5f8c6b1e0d9a7f3c21&kd=abc&kc=&k5=NaN&k42=999&kff1006=43.6&kzz=1"
+  ]
+}

@@ -31,16 +31,24 @@ pushing.
 ## Architecture
 
 ```
-index.js                          SDK wiring only: handlers registered before connect()
-src/devices/index.js              registry of the device blueprints + dispatch helpers
-src/devices/<type>.js             one device type per file (buildDevice, onPoll, onSetValue...)
-src/scenes.js                     scene action handlers (manifest `scene_actions`)
-src/widgets.js                    dashboard widget handlers (manifest `widgets`)
+index.js                          main container: SDK wiring only, src/app.js registers the handlers
+src/app.js                        every SDK handler -> the hub (also used by the tests)
+src/hub.js                        cars, trips, states (every 15 s, changed only), scene events, link status
+src/devices.js                    one device per car (Torque id): features, rounding, states
+src/torque/parse.js               the query string of a Torque upload -> plain object
+src/torque/readings.js            PIDs -> readings in Gladys units (conversions, ranges), haversine
+src/receiver.js                   the receiver: HTTP, token, rate limits, buffer, private link server
+src/receiver-main.js              entry point of the `receiver` sub-container (manifest `containers`)
+src/link.js                       main side of the private link to the receiver (NDJSON over TCP)
+src/scenes.js                     scene action `get_car`
+src/widgets.js                    dashboard widget `cars`
+src/texts.js                      feature names, statuses, messages (4 languages), dates
 src/config.js                     DEFAULT_CONFIG (mirrors the manifest defaults) + normalization
-src/weather.js                    example driver (Open-Meteo)
-gladys-assistant-integration.json manifest: name, config_schema, actions, image...
-docs/en.md, docs/fr.md            user documentation, re-hosted by Gladys (mandatory)
-test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing)
+src/store.js, src/problems.js     /data/torque-cars.json; one log line per repeated failure
+gladys-assistant-integration.json manifest: containers, webhooks, config_schema, triggers...
+docs/{en,fr,de,es}.md             user documentation, re-hosted by Gladys (en and fr mandatory)
+test/                             node --test, against the SDK's fake Gladys (integration-sdk/testing);
+                                  test/receiver.test.js uses real sockets on the loopback interface
 .github/scripts/release.mjs       release helpers (manifest bump, changelog), tested in test/
 ```
 
@@ -78,8 +86,8 @@ test/                             node --test, against the SDK's fake Gladys (in
   `type: "provider"`: 5.1.0). `test/manifest.test.js` ties the manifest to the
   code (defaults, action, scene and widget handlers): change both sides
   together.
-- **User-facing text** is bilingual (English and French): action messages,
-  manifest texts, and `docs/en.md` / `docs/fr.md`, kept in sync.
+- **User-facing text** is in English, French, German and Spanish: action
+  messages, manifest texts, and `docs/{en,fr,de,es}.md`, kept in sync.
 - **Style.** Prettier formats, ESLint catches mistakes. Comments explain why,
   in English. Tests never touch the network.
 
@@ -222,6 +230,41 @@ code de ce dépôt. Compléter ce fichier quand un nouveau piège est découvert
 - Les filtres de scène ne font qu'égalité et appartenance : un seuil reste le travail d'un capteur.
 - **Les clés de widgets, de déclencheurs et d'actions sont figées une fois publiées.**
 - `gladys_version` `>=5.1.0` dès qu'il y a widgets, déclencheurs ou actions de scène.
+
+## Torque Pro (propre à ce dépôt)
+
+- **Protocole** (« Upload to webserver ») : un GET par intervalle, tout dans la requête : `eml`, `v`, `id` (MD5 du
+  téléphone, stable), `session` (début du trajet, ms), `time` (ms), `k<PID hex>` (valeurs), `userUnit…`,
+  `defaultUnit…`, `userShortName…`, `userFullName…` (une fois par trajet), `profileName…` (profil du véhicule).
+  Réponse attendue : `OK!`. Les PID sont normalisés en hexadécimal minuscule sans zéro de tête (`k0D` = `kd`).
+  Certaines versions écrivent le degré `\xC2\xB0` en toutes lettres (vu par Home Assistant). Valeurs dans l'unité
+  du PID (km/h, °C…) ; `userUnit` ne change que l'affichage de l'appli. Pas d'accès à un vrai téléphone : format
+  repris d'econpy/torque (MIT) et de Home Assistant, fixtures reconstruites.
+- **Deux entrées** : le sous-conteneur `receiver` (port 8642 publié, nom `torque_http`, lien privé 8643, même schéma
+  que gladys-syslog) vérifie le jeton (`/<jeton>` ou `?token=`, comparaison à temps constant) et répond `OK!` ;
+  le webhook Gladys Plus `upload` en mode **sync** (Torque attend `OK!` ; en `fire_and_forget` la passerelle répond
+  un corps vide). Pour le webhook, pas de jeton : l'URL construite par Gladys contient la clé Open API, c'est le
+  secret (doctrine de la spec B.17). Webhooks livrés en 5.2.0 : `gladys_version >=5.2.0`.
+- **Un appareil par `id`** (un téléphone = une voiture), nommé d'après `profileName`. Max 20 voitures.
+- Couples choisis par paires pour que le tableau de bord affiche les noms (un type seul sur l'appareil montre le
+  libellé générique) : vitesse et régime en `speed-sensor/integer`, carburant et charge en
+  `level-sensor/liquid-level-percent`, consommation (pas d'unité L/100 km dans Gladys, écrite dans le nom) et
+  carburant consommé en `volume-sensor/decimal`, distances en `distance-sensor/decimal`, deux `text/text`. « En
+  route » = `motion-sensor/binary`.
+- **Trajet** : commence au premier envoi après un silence (ou à une nouvelle `session`), finit après
+  `driving_timeout` minutes sans envoi (minuteur de 20 s). La vie du trajet suit l'heure de réception (l'horloge du
+  téléphone peut être fausse) ; `time` ne sert qu'à écarter un échantillon plus vieux que le précédent. Nouvelle
+  `session` en roulant : le trajet précédent finit avec ses propres chiffres, puis distance, carburant consommé et
+  consommation repartent de zéro. Vitesse et régime publiés à 0 à l'arrêt.
+- **Batterie faible** : deux envois de suite sous le seuil (un creux au démarrage ne compte pas), réarmé 0,3 V
+  au-dessus ; seuil en `select` (les `number` n'acceptent que des entiers).
+- **Vie privée** : la position GPS reste en mémoire, jamais dans `/data` ni dans une fonctionnalité ; elle ne sort
+  qu'en lien OpenStreetMap si `share_coordinates` (comme gladys-owntracks).
+- Les déclencheurs ne partent que pour les voitures ajoutées à Gladys.
+- Récepteur : le jeton est vérifié **avant** le budget des envois ; les refus ont leur propre petit budget, pour
+  qu'un mauvais jeton en rafale ne bloque pas Torque (429). Le port du lien (8643) n'est joignable que sur le réseau
+  privé de l'intégration ; le dernier lien remplace le précédent (un principal redémarré n'attend pas la fin de
+  l'ancien socket).
 
 ## Store
 
