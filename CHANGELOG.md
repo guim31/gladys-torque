@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-01
+
 ### Added
 
 - Gladys becomes the web server of the Torque Pro Android app: each phone that
@@ -25,3 +27,6 @@ the notes of the version's GitHub Release.
 - Dashboard widget "Cars": status, fuel level, last upload, details.
 - Action "Forget the cars not added".
 - Documentation in English, French, German and Spanish.
+
+[Unreleased]: https://github.com/guim31/gladys-torque/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/guim31/gladys-torque/releases/tag/v1.0.0
